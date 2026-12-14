@@ -1,6 +1,6 @@
 ﻿# CIFAKE AI Image Detection
 
-This repository contains a Jupyter notebook that trains and evaluates a ResNet-18 classifier for the CIFAKE REAL/FAKE image task. The notebook downloads the dataset, checks exact duplicate images before creating the validation split, trains the model, and evaluates it on clean and modified test images.
+This repository contains a Jupyter notebook that trains and evaluates a ResNet-18 classifier & [INSERT SECOND MODEL] for the CIFAKE REAL/FAKE image task. The notebook downloads the dataset, checks exact duplicate images before creating the validation split, trains the model, and evaluates it on clean and modified test images.
 
 ## Run locally or on Google Colab with just using the .ipynb file
 
