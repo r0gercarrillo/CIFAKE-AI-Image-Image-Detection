@@ -152,11 +152,37 @@ Each run writes to `outputs/full_run/` (or `outputs/quick_test/`):
 
 ## Run time
 
-RUN_TIME_PLACEHOLDER
+Measured on an NVIDIA GeForce RTX 2070 (8 GB), PyTorch 2.14.1 with CUDA 13.0:
+
+| Run | Total time | Breakdown |
+|---|---|---|
+| `QUICK_TEST = True` | 3.4 min | includes the first dataset download |
+| `QUICK_TEST = False` | 70.6 min | ResNet-18 training 49.9 min, custom CNN training 15.4 min; the rest is the duplicate check and testing both models on 4 × 20,000 images |
+
+A Colab T4 GPU should take a similar time. On a CPU the full run takes many hours, mostly for ResNet-18 at 224×224.
 
 ## Results
 
-RESULTS_PLACEHOLDER
+Full run (`QUICK_TEST = False`) on the 20,000-image test set. FAKE is the positive class; threshold P(FAKE) ≥ 0.5.
+
+| Condition | ResNet-18 accuracy | ResNet-18 F1 | ResNet-18 ROC-AUC | Custom CNN accuracy | Custom CNN F1 | Custom CNN ROC-AUC | McNemar p |
+|---|---|---|---|---|---|---|---|
+| clean | **0.9751** | **0.9752** | **0.9971** | 0.9679 | 0.9679 | 0.9954 | 8.6e-08 |
+| JPEG (quality 30) | **0.9294** | **0.9256** | **0.9879** | 0.8853 | 0.8725 | 0.9797 | 1.5e-90 |
+| blur (radius 1) | 0.6289 | **0.4931** | 0.7458 | 0.6285 | 0.4411 | **0.7734** | 0.92 |
+| noise (σ = 0.05) | 0.7225 | 0.6176 | 0.9624 | **0.9228** | **0.9201** | **0.9814** | < 1e-300 |
+
+| Model | Total parameters | Trainable parameters | Best epoch | Training time |
+|---|---|---|---|---|
+| ResNet-18 | 11,177,538 | 8,394,754 | 7 | 49.9 min |
+| Custom CNN | 287,714 | 287,714 | 10 | 15.4 min |
+
+- Clean training: 84,708 images; validation: 14,914; test: 20,000. 378 training images identical to test images were removed.
+- ResNet-18 is slightly better on clean and JPEG images; the custom CNN, with 39× fewer parameters, is far more robust to noise.
+- Every modification mostly turns FAKE predictions into REAL ones. Under noise, ResNet-18 keeps a high ROC-AUC (0.962) but calls 55% of fakes REAL: its scores still rank images well, but they fall below the 0.5 threshold.
+- Blur hurts both models about equally (McNemar p = 0.92).
+
+Confusion matrices, examples and comparison charts are in `outputs/full_run/figures/` after a run.
 
 ## Contributions
 
