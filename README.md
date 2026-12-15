@@ -1,19 +1,41 @@
 ﻿# CIFAKE AI Image Detection
 
-This repository contains a Jupyter notebook that trains and evaluates a ResNet-18 classifier & [INSERT SECOND MODEL] for the CIFAKE REAL/FAKE image task. The notebook downloads the dataset, checks exact duplicate images before creating the validation split, trains the model, and evaluates it on clean and modified test images.
+This project trains two CNN classifiers that label an image as a real photograph (**REAL**) or an
+AI-generated image (**FAKE**) on the [CIFAKE](https://www.kaggle.com/datasets/birdy654/cifake-real-and-ai-generated-synthetic-images)
+dataset. It then tests whether JPEG compression, blur or noise change their predictions, and compares the two models.
 
-## Run locally or on Google Colab with just using the .ipynb file
+| Model | Author | Input | Initialization | What is trained |
+|---|---|---|---|---|
+| **ResNet-18** | Roger Carrillo | 32×32 upscaled to 224×224 | ImageNet-pretrained | final residual block (`layer4`) and new 2-class head |
+| **Custom CNN** | Christian Vanegas | native 32×32 | random | all layers (3 conv blocks, ~0.29M parameters) |
+
+Everything runs in a single notebook, `CIFAKE_AI_Image_Detector.ipynb`, from top to bottom. It:
+
+1. downloads CIFAKE;
+2. removes exact duplicate images and any training image that also appears in the test set, then splits off 15% of the training data for validation;
+3. trains ResNet-18, then the custom CNN, on the **same** split;
+4. tests both models on the same test images in four conditions: clean, JPEG quality 30, Gaussian blur (radius 1 px) and Gaussian noise (σ = 0.05);
+5. reports accuracy, F1 (FAKE as the positive class), ROC-AUC, confusion matrices, and correct and incorrect examples;
+6. compares the models: metrics side by side, drop from clean images, ROC curves, learning curves, an exact McNemar test, and images both models get wrong.
+
+## Quick start (Google Colab)
+
+1. Open [Google Colab](https://colab.research.google.com/), choose **File > Upload notebook** and select `CIFAKE_AI_Image_Detector.ipynb`.
+2. Choose **Runtime > Change runtime type > T4 GPU**.
+3. Choose **Runtime > Run all**.
+
+The first cell installs the dependencies and the notebook downloads the data itself; nothing else is needed.
+
+## Run locally
 
 ### Requirements
 
 - Python 3.10 or newer
-- Internet access for installing packages and downloading CIFAKE and pretrained weights
-- Enough disk space for the dataset, package caches, and model outputs
-- A CUDA-capable GPU is recommended for the full training run. CPU execution is supported but may take substantially longer.
+- Internet access for installing packages and downloading CIFAKE and the pretrained weights
+- About 2 GB of free disk space for the dataset, weights and outputs, plus space for packages
+- A CUDA-capable NVIDIA GPU is recommended for the full run. CPU works but is much slower (see [Run time](#run-time)).
 
 ### 1. Get the code
-
-Clone the repository, or download it from GitHub and open a terminal in the project directory:
 
 ```bash
 git clone https://github.com/r0gercarrillo/CIFAKE-AI-Image-Image-Detection.git
@@ -36,34 +58,114 @@ python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-If PowerShell blocks environment activation, use the Python executable inside `.venv` directly or follow your local Python installation's guidance for enabling scripts.
+If PowerShell blocks activation, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or call `.\.venv\Scripts\python.exe` directly.
 
 ### 3. Install dependencies
 
-Update pip and install Jupyter plus the packages used by the notebook:
+**With an NVIDIA GPU**, install the CUDA build of PyTorch first; the default `pip install torch` on Windows is CPU-only. Pick the command for your system at [pytorch.org/get-started](https://pytorch.org/get-started/locally/), for example:
 
 ```bash
 python -m pip install --upgrade pip
-python -m pip install jupyter torch torchvision kagglehub numpy pandas scikit-learn matplotlib pillow tqdm
+python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
 ```
 
-### 4. Download data and run the notebook
+Then install the rest (on CPU-only machines this also installs PyTorch):
 
-Start Jupyter from the repository directory:
+```bash
+python -m pip install -r requirements.txt
+```
+
+Check that the GPU is visible (prints `True` on a working CUDA setup):
+
+```bash
+python -c "import torch; print(torch.cuda.is_available())"
+```
+
+### 4. Get the data
+
+No manual download is needed. The notebook calls
+`kagglehub.dataset_download("birdy654/cifake-real-and-ai-generated-synthetic-images")`, which downloads
+the public dataset (about 100 MB) into `outputs/cache/kaggle/` on the first run and reuses it after that.
+No Kaggle account is required for this public dataset; if KaggleHub asks for credentials, follow
+[KaggleHub's authentication instructions](https://github.com/Kaggle/kagglehub#authenticate).
+
+The dataset contains 60,000 REAL and 60,000 FAKE 32×32 images: 100,000 for training and 20,000 for testing,
+in `train/REAL`, `train/FAKE`, `test/REAL` and `test/FAKE` folders.
+
+### 5. Train and evaluate
 
 ```bash
 jupyter notebook CIFAKE_AI_Image_Detector.ipynb
 ```
 
-In the notebook, run the setup cell and then run the remaining cells from top to bottom. KaggleHub downloads the CIFAKE dataset automatically on its first use; subsequent runs can reuse the local cache. The notebook expects the downloaded data to contain `train/REAL`, `train/FAKE`, `test/REAL`, and `test/FAKE` folders.
+Then choose **Run > Run All Cells** (in VS Code: **Run All**). Training and evaluation of both models
+happen in that single run; there are no separate scripts.
 
-### 5. Choose a run size
+To run it without opening Jupyter (results are written into the executed copy and `outputs/`):
 
-In the configuration cell, set `QUICK_TEST` before running the notebook:
+```bash
+jupyter nbconvert --to notebook --execute CIFAKE_AI_Image_Detector.ipynb --output executed.ipynb --ExecutePreprocessor.timeout=-1
+```
 
-- `QUICK_TEST = True` runs two epochs using up to 2,000 training images and 400 each for validation and test. Use this to check that local dependencies, data download, and notebook execution work. These subset results are not the final full-dataset results.
-- `QUICK_TEST = False` runs ten epochs using all eligible training, validation, and test images. Use this setting for reported results.
+### 6. Choose a run size
 
-The notebook fixes the random seed at 42, uses batch size 32, and selects the device automatically. It uses CUDA if available; otherwise it falls back to CPU. The full run may take much longer on CPU.
+Set `QUICK_TEST` in the settings cell (the second code cell) before running:
 
-For a fresh run, restart the kernel and run all cells from the top after changing `QUICK_TEST`. The setting controls output directories, subsets, and epoch count, so changing it midway through a run is not recommended.
+- `QUICK_TEST = True`: two epochs on up to 2,000 training images, with 400 validation and 400 test images. It checks that everything installs and runs. **These are not the reported results.**
+- `QUICK_TEST = False` (the default): ten epochs on all training, validation and test images. **Use this setting to reproduce the reported results.**
+
+After changing `QUICK_TEST`, restart the kernel and run all cells from the top: the setting controls the output folder, the data subsets and the number of epochs.
+
+## Settings and reproducibility
+
+| Setting | Value |
+|---|---|
+| Random seed | 42 (Python, NumPy, PyTorch; reseeded before the custom CNN) |
+| Split | 85% train / 15% validation of the training images; the official 20,000-image test set |
+| Batch size / epochs | 32 / 10 for both models |
+| Checkpoint selection | lowest validation loss |
+| Decision threshold | P(FAKE) ≥ 0.5 |
+| ResNet-18 optimizer | AdamW, learning rate 1e-4 (`layer4`) and 1e-3 (head), weight decay 1e-4 |
+| Custom CNN optimizer | AdamW, learning rate 1e-3 with cosine decay, weight decay 1e-4 |
+| Augmentation | random horizontal flip (both models) |
+| Test modifications | applied at native 32×32 before each model's preprocessing; the noise for each image is seeded from its content, so both models see identical noisy images |
+
+cuDNN is set to deterministic mode. Results on a different GPU model, driver or PyTorch version can
+still differ in the last decimal places.
+
+## Outputs
+
+Each run writes to `outputs/full_run/` (or `outputs/quick_test/`):
+
+| File | Contents |
+|---|---|
+| `resnet18_best.pt`, `custom_cnn_best.pt` | best checkpoint of each model |
+| `resnet_history.csv`, `custom_cnn_history.csv` | loss and accuracy per epoch |
+| `resnet_results.csv`, `custom_cnn_results.csv` | accuracy, F1 and ROC-AUC per test condition |
+| `model_comparison_results.csv` | both models' metrics in one table |
+| `model_summary.csv` | parameter counts, best epoch, training time |
+| `robustness_change_from_clean.csv` | change of each metric from clean images |
+| `mcnemar_tests.csv` | paired comparison and McNemar p-value per condition |
+| `figures/*.png` | confusion matrices, examples, and comparison charts |
+
+`outputs/` is excluded from Git.
+
+## Run time
+
+RUN_TIME_PLACEHOLDER
+
+## Results
+
+RESULTS_PLACEHOLDER
+
+## Contributions
+
+- **Roger Carrillo:** data download, duplicate checking and train/validation/test split; ResNet-18 fine-tuning; test-time modifications (JPEG, blur, noise); evaluation metrics, confusion matrices and example predictions for ResNet-18.
+- **Christian Vanegas:** custom CNN (design, training and evaluation); shared training and evaluation functions used by both models; model comparison (metrics tables, robustness changes, ROC and learning curves, McNemar test, shared errors); README, `requirements.txt` and reproducibility setup.
+
+## References
+
+- Dataset: J. J. Bird and A. Lotfi, "CIFAKE: Image Classification and Explainable Identification of AI-Generated Synthetic Images," *IEEE Access*, vol. 12, 2024. [DOI](https://doi.org/10.1109/ACCESS.2024.3356122), [arXiv](https://arxiv.org/abs/2303.14126), [Kaggle](https://www.kaggle.com/datasets/birdy654/cifake-real-and-ai-generated-synthetic-images).
+- Real images: A. Krizhevsky, "Learning Multiple Layers of Features from Tiny Images," 2009 ([CIFAR-10](https://www.cs.toronto.edu/~kriz/cifar.html)).
+- ResNet: K. He, X. Zhang, S. Ren and J. Sun, "Deep Residual Learning for Image Recognition," CVPR 2016. Pretrained weights from [torchvision](https://docs.pytorch.org/vision/stable/models/resnet.html).
+- Libraries: [PyTorch](https://pytorch.org/), [KaggleHub](https://github.com/Kaggle/kagglehub), [scikit-learn](https://scikit-learn.org/), [SciPy](https://scipy.org/), [Pillow](https://pillow.readthedocs.io/), [NumPy](https://numpy.org/), [pandas](https://pandas.pydata.org/), [Matplotlib](https://matplotlib.org/), [tqdm](https://github.com/tqdm/tqdm).

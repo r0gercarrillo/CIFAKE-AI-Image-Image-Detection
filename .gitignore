@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Notebook outputs: dataset cache, checkpoints, result tables and figures
+outputs/
