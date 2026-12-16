@@ -9,7 +9,7 @@ dataset. It then tests whether JPEG compression, blur or noise change their pred
 | **ResNet-18** | Roger Carrillo | 32×32 upscaled to 224×224 | ImageNet-pretrained | final residual block (`layer4`) and new 2-class head |
 | **Custom CNN** | Christian Vanegas | native 32×32 | random | all layers (3 conv blocks, ~0.29M parameters) |
 
-Everything runs in a single notebook, `CIFAKE_AI_Image_Detector.ipynb`, from top to bottom. It:
+Everything runs in a single notebook, `CIFAKE_AI_Image_Detector.ipynb`, from top to bottom. The committed copy includes the outputs of the full run reported below, so results, tables and figures can be read on GitHub without re-running it. It:
 
 1. downloads CIFAKE;
 2. removes exact duplicate images and any training image that also appears in the test set, then splits off 15% of the training data for validation;
